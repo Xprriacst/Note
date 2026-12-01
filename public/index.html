@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Note</title>
+    <meta name="description" content="Notes et listes, synchronisées et pilotables par MCP." />
+    <meta name="theme-color" content="#f7f5f0" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#171613" media="(prefers-color-scheme: dark)" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Note" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <!-- Connexion -->
+    <form id="login" class="login" hidden>
+      <img src="/icons/icon.svg" alt="" width="64" height="64" />
+      <h1>Note</h1>
+      <label for="password">Mot de passe</label>
+      <input id="password" type="password" autocomplete="current-password" required />
+      <p id="login-error" class="error" role="alert"></p>
+      <button class="btn primary" type="submit">Se connecter</button>
+    </form>
+
+    <!-- Liste des notes -->
+    <div id="app" hidden>
+      <header class="topbar">
+        <div class="searchbar">
+          <button class="icon-btn" id="menu-btn" aria-label="Menu"></button>
+          <input id="search" type="search" placeholder="Rechercher dans vos notes" autocomplete="off" enterkeyhint="search" />
+          <button class="icon-btn" id="layout-btn" aria-label="Changer l'affichage"></button>
+          <button class="icon-btn" id="sort-btn" aria-label="Trier"></button>
+        </div>
+        <p id="offline" class="offline" hidden>Hors ligne — vos modifications seront synchronisées au retour du réseau.</p>
+      </header>
+
+      <main id="list" class="list"></main>
+
+      <nav class="quickbar" aria-label="Créer">
+        <button class="icon-btn" id="new-list-btn" aria-label="Nouvelle liste"></button>
+        <button class="fab" id="new-note-btn" aria-label="Nouvelle note"></button>
+      </nav>
+    </div>
+
+    <!-- Menu latéral -->
+    <div id="scrim" class="scrim" hidden></div>
+    <aside id="drawer" class="drawer" aria-label="Navigation" hidden></aside>
+
+    <!-- Éditeur -->
+    <section id="editor" class="editor" aria-label="Note" hidden></section>
+
+    <!-- Feuille du bas (couleurs, libellés, rappel, réglages…) -->
+    <div id="sheet" class="sheet" role="dialog" aria-modal="true" hidden></div>
+
+    <div id="toast" class="toast" role="status" hidden></div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
