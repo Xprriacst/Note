@@ -20,6 +20,9 @@
   --n-rose: #f8d7e6;
   --n-sand: #ece3d3;
 
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -53,6 +56,10 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+html {
+  touch-action: manipulation; /* pas de zoom au double-tap, tap immédiat */
+}
+
 [hidden] {
   display: none !important;
 }
@@ -83,6 +90,8 @@ button {
   border: 0;
   background: none;
   padding: 0;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 :focus-visible {
@@ -111,8 +120,10 @@ svg {
   flex: none;
 }
 
-.icon-btn:hover {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .icon-btn:hover {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+  }
 }
 
 .icon-btn.active {
@@ -274,8 +285,10 @@ svg {
   cursor: pointer;
 }
 
-.card:hover {
-  box-shadow: 0 1px 6px rgb(0 0 0 / 0.12);
+@media (hover: hover) and (pointer: fine) {
+  .card:hover {
+    box-shadow: 0 1px 6px rgb(0 0 0 / 0.12);
+  }
 }
 
 [data-color='coral'] { background: var(--n-coral); }
@@ -497,8 +510,10 @@ svg {
   white-space: nowrap;
 }
 
-.menu-item:hover {
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .menu-item:hover {
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+  }
 }
 
 .menu-item.current {
@@ -765,4 +780,240 @@ code.block {
   color: var(--bg);
   font-size: 0.92rem;
   box-shadow: var(--shadow);
+}
+
+/* --- Toucher et mouvement ----------------------------------------------- */
+
+/* Retour immédiat à l'appui : tout ce qui se touche s'enfonce légèrement. */
+.icon-btn,
+.btn,
+.fab,
+.menu-item,
+.swatch,
+.add-item,
+button.chip,
+.box,
+.card {
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.icon-btn:active,
+.btn:active,
+.menu-item:active,
+.add-item:active,
+button.chip:active {
+  transform: scale(0.96);
+}
+
+.icon-btn:active {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+.menu-item:active {
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+
+.fab:active {
+  transform: scale(0.93);
+}
+
+.swatch:active {
+  transform: scale(0.9);
+}
+
+.card:active {
+  transform: scale(0.98);
+}
+
+.box:active {
+  transform: scale(0.85);
+}
+
+/* Les cartes ne déclenchent ni sélection de texte ni menu au long appui. */
+.card {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Case à cocher : la coche se dessine au lieu d'apparaître d'un coup. */
+.box {
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+
+.box svg {
+  visibility: visible;
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  transition: stroke-dashoffset 220ms var(--ease-out);
+}
+
+.box.checked svg {
+  stroke-dashoffset: 0;
+}
+
+.card-items li,
+.item-row {
+  transition: opacity 200ms ease;
+}
+
+.leaving-item {
+  opacity: 0.35;
+}
+
+/* Fond assombri */
+.scrim {
+  transition: opacity 240ms ease;
+}
+
+@starting-style {
+  .scrim {
+    opacity: 0;
+  }
+}
+
+.scrim.closing {
+  opacity: 0;
+  transition-duration: 180ms;
+}
+
+/* Menu latéral : glisse depuis la gauche */
+.drawer {
+  transition: transform 300ms var(--ease-drawer);
+}
+
+@starting-style {
+  .drawer {
+    transform: translateX(-100%);
+  }
+}
+
+.drawer.closing {
+  transform: translateX(-100%);
+  transition-duration: 200ms;
+}
+
+/* Feuille du bas : monte depuis le bas, se tire vers le bas pour fermer */
+.sheet {
+  padding-top: 26px;
+  transition: transform 320ms var(--ease-drawer);
+  overscroll-behavior: contain;
+}
+
+.sheet::before {
+  content: '';
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  margin-left: -18px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+}
+
+@starting-style {
+  .sheet {
+    transform: translateY(100%);
+  }
+}
+
+.sheet.closing {
+  transform: translateY(100%);
+  transition-duration: 200ms;
+}
+
+.dragging {
+  transition: none !important;
+}
+
+/* Éditeur : s'ouvre en fondu avec une légère montée */
+.editor {
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 240ms var(--ease-out);
+}
+
+@starting-style {
+  .editor {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+}
+
+.editor.closing {
+  opacity: 0;
+  transform: translateY(8px);
+  transition-duration: 160ms;
+}
+
+/* Toast */
+.toast {
+  transition:
+    opacity 220ms var(--ease-out),
+    transform 260ms var(--ease-out);
+}
+
+@starting-style {
+  .toast {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+}
+
+.toast.closing {
+  opacity: 0;
+  transform: translate(-50%, 6px);
+}
+
+/* Mauvais mot de passe : petite secousse */
+@keyframes shake {
+  20%, 60% { transform: translateX(-6px); }
+  40%, 80% { transform: translateX(6px); }
+}
+
+.shake {
+  animation: shake 320ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer,
+  .sheet,
+  .editor,
+  .toast,
+  .drawer.closing,
+  .sheet.closing,
+  .editor.closing,
+  .toast.closing {
+    transform: none !important;
+    transition-property: opacity;
+  }
+
+  .drawer.closing,
+  .sheet.closing,
+  .editor.closing {
+    opacity: 0;
+  }
+
+  .shake {
+    animation: none;
+  }
+
+  .icon-btn:active,
+  .btn:active,
+  .fab:active,
+  .menu-item:active,
+  .swatch:active,
+  .card:active,
+  .box:active,
+  .add-item:active,
+  button.chip:active {
+    transform: none;
+  }
 }

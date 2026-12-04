@@ -47,6 +47,100 @@ const ICONS = {
 const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 const $ = (selector) => document.querySelector(selector);
 
+// --- Mouvement ----------------------------------------------------------------
+
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const closeTimers = new WeakMap();
+
+/** Affiche un élément masqué ; son entrée est animée en CSS (@starting-style). */
+function show(el) {
+  clearTimeout(closeTimers.get(el));
+  el.classList.remove('closing');
+  el.style.transform = '';
+  el.hidden = false;
+}
+
+/** Masque un élément après sa courte animation de sortie (classe .closing). */
+function hide(el, after) {
+  if (el.hidden || el.classList.contains('closing')) return;
+  el.classList.add('closing');
+  closeTimers.set(
+    el,
+    setTimeout(() => {
+      el.hidden = true;
+      el.classList.remove('closing');
+      el.style.transform = '';
+      after?.();
+    }, reduceMotion.matches ? 120 : 210),
+  );
+}
+
+/** Petite vibration de confirmation (Android ; ignoré ailleurs). */
+const tick = () => navigator.vibrate?.(8);
+
+/**
+ * Glisser pour fermer : vers le bas pour la feuille, vers la gauche pour le menu.
+ * Un geste rapide suffit, même court.
+ */
+function dragToDismiss(el, axis, close) {
+  const sign = axis === 'y' ? 1 : -1;
+  let start = null;
+  let dragging = false;
+  let delta = 0;
+
+  el.addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.touches.length > 1 || (axis === 'y' && el.scrollTop > 0)) return (start = null);
+      const t = e.touches[0];
+      start = { x: t.clientX, y: t.clientY, time: performance.now() };
+      dragging = false;
+      delta = 0;
+    },
+    { passive: true },
+  );
+
+  el.addEventListener(
+    'touchmove',
+    (e) => {
+      if (!start || e.touches.length > 1) return;
+      const t = e.touches[0];
+      const main = (axis === 'y' ? t.clientY - start.y : t.clientX - start.x) * sign;
+      const cross = axis === 'y' ? t.clientX - start.x : t.clientY - start.y;
+      if (!dragging) {
+        if (Math.abs(main) < 8 && Math.abs(cross) < 8) return;
+        // Geste dans le mauvais sens ou perpendiculaire : on laisse défiler.
+        if (main <= 0 || Math.abs(cross) > Math.abs(main) || (el.contains(document.activeElement) && document.activeElement.matches('input, textarea'))) {
+          start = null;
+          return;
+        }
+        dragging = true;
+        el.classList.add('dragging');
+      }
+      e.preventDefault();
+      // Au-delà du bord, ça résiste au lieu de bloquer net.
+      delta = main > 0 ? main : -Math.sqrt(-main) * 2;
+      el.style.transform = axis === 'y' ? `translateY(${delta}px)` : `translateX(${-delta}px)`;
+    },
+    { passive: false },
+  );
+
+  const end = () => {
+    if (!start) return;
+    const elapsed = performance.now() - start.time;
+    start = null;
+    if (!dragging) return;
+    dragging = false;
+    el.classList.remove('dragging');
+    const size = axis === 'y' ? el.offsetHeight : el.offsetWidth;
+    const velocity = delta / elapsed; // px/ms
+    if (delta > size * 0.3 || (delta > 20 && velocity > 0.45)) close();
+    else el.style.transform = '';
+  };
+  el.addEventListener('touchend', end);
+  el.addEventListener('touchcancel', end);
+}
+
 /** Petit constructeur de DOM : h('button', { class: 'x', onclick }, 'texte', noeud…) */
 function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -264,9 +358,14 @@ function card(note) {
               onclick: (e) => {
                 if (note.trashed) return;
                 e.stopPropagation();
+                if (it.checked) return;
                 it.checked = true;
                 touch(note);
-                renderList();
+                tick();
+                // La coche se dessine, puis l'élément quitte la carte.
+                e.currentTarget.classList.add('checked');
+                e.currentTarget.parentElement.classList.add('leaving-item');
+                setTimeout(renderList, reduceMotion.matches ? 0 : 320);
               },
             }),
             h('span', {}, it.text),
@@ -384,35 +483,36 @@ function openDrawer() {
       openSettings();
     }),
   );
-  $('#drawer').hidden = false;
+  show($('#drawer'));
   showScrim(closeDrawer);
 }
 
 function closeDrawer() {
-  $('#drawer').hidden = true;
+  hide($('#drawer'));
   hideScrim();
 }
 
 let scrimAction = null;
 function showScrim(onclick) {
   scrimAction = onclick;
-  $('#scrim').hidden = false;
+  show($('#scrim'));
 }
 function hideScrim() {
   scrimAction = null;
-  $('#scrim').hidden = true;
+  hide($('#scrim'));
 }
 
 // --- Feuille du bas ---------------------------------------------------------
 
 function openSheet(title, ...content) {
   $('#sheet').replaceChildren(h('h2', {}, title), ...content);
-  $('#sheet').hidden = false;
+  $('#sheet').scrollTop = 0;
+  show($('#sheet'));
   showScrim(closeSheet);
 }
 
 function closeSheet() {
-  $('#sheet').hidden = true;
+  hide($('#sheet'));
   hideScrim();
 }
 
@@ -420,9 +520,9 @@ let toastTimer = null;
 function toast(message) {
   const el = $('#toast');
   el.textContent = message;
-  el.hidden = false;
+  show(el);
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (el.hidden = true), 3200);
+  toastTimer = setTimeout(() => hide(el), 3200);
 }
 
 // --- Éditeur ----------------------------------------------------------------
@@ -465,7 +565,7 @@ function openEditor(id, focus = false) {
 function closeEditor() {
   const note = state.notes.get(state.openId);
   state.openId = null;
-  $('#editor').hidden = true;
+  hide($('#editor'));
   if (note && isEmpty(note) && !note.trashed) {
     // Une note vide n'est pas conservée.
     if (note.id in state.dirty) removeNote(note.id);
@@ -605,11 +705,17 @@ function renderEditor(focusTarget = null) {
           tabIndex: 0,
           'aria-checked': String(item.checked),
           'aria-label': item.checked ? 'Décocher' : 'Cocher',
-          onclick: () => {
+          onclick: (e) => {
             if (readonly) return;
             item.checked = !item.checked;
             changed();
-            renderEditor();
+            tick();
+            // La coche se dessine (ou s'efface), puis l'élément change de section.
+            e.currentTarget.classList.toggle('checked', item.checked);
+            e.currentTarget.setAttribute('aria-checked', String(item.checked));
+            e.currentTarget.parentElement.classList.add('leaving-item');
+            const id = note.id;
+            setTimeout(() => state.openId === id && renderEditor(), reduceMotion.matches ? 0 : 320);
           },
         }),
         input,
@@ -720,7 +826,7 @@ function renderEditor(focusTarget = null) {
   );
 
   editor.replaceChildren(top, body, bottom);
-  editor.hidden = false;
+  if (editor.hidden || editor.classList.contains('closing')) show(editor);
   editor.querySelectorAll('textarea').forEach(autoGrow);
   if (focusEl) {
     focusEl.focus();
@@ -973,6 +1079,10 @@ $('#login').addEventListener('submit', async (e) => {
     start();
   } catch (err) {
     $('#login-error').textContent = err.status ? err.message : 'Serveur injoignable.';
+    const form = $('#login');
+    form.classList.remove('shake');
+    void form.offsetWidth; // relance l'animation
+    form.classList.add('shake');
   }
 });
 
@@ -1003,6 +1113,8 @@ $('#new-list-btn').innerHTML = icon('checklist');
 $('#new-note-btn').innerHTML = icon('plus');
 
 $('#menu-btn').addEventListener('click', openDrawer);
+dragToDismiss($('#sheet'), 'y', closeSheet);
+dragToDismiss($('#drawer'), 'x', closeDrawer);
 $('#scrim').addEventListener('click', () => scrimAction?.());
 $('#new-note-btn').addEventListener('click', () => newNote('text'));
 $('#new-list-btn').addEventListener('click', () => newNote('list'));
