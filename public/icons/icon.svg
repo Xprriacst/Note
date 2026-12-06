@@ -5,16 +5,16 @@
       <stop offset="1" stop-color="#FFB300"/>
     </linearGradient>
     <filter id="shadow" x="-25%" y="-25%" width="150%" height="160%">
-      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#7a4a00" flood-opacity="0.28"/>
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#B86E00" flood-opacity="0.25"/>
     </filter>
   </defs>
   <rect width="512" height="512" rx="114" fill="url(#bg)"/>
   <g transform="rotate(-6 256 256)">
     <path filter="url(#shadow)" d="M170 130h172a42 42 0 0 1 42 42v126l-86 86H170a42 42 0 0 1-42-42V172a42 42 0 0 1 42-42Z" fill="#FFFDF6"/>
     <path d="M384 298h-50a36 36 0 0 0-36 36v50Z" fill="#FFE07A"/>
-    <rect x="166" y="180" width="50" height="50" rx="14" fill="#2A2210"/>
-    <path d="m179 205 9.5 9.5L204 197" stroke="#FFD234" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M244 205h98" stroke="#2A2210" stroke-width="22" stroke-linecap="round"/>
-    <path d="M166 276h132M166 330h80" stroke="#2A2210" stroke-opacity="0.28" stroke-width="22" stroke-linecap="round"/>
+    <rect x="166" y="180" width="50" height="50" rx="14" fill="#FFB300"/>
+    <path d="m179 205 9.5 9.5L204 197" stroke="#FFFFFF" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M244 205h98" stroke="#FFC21A" stroke-width="22" stroke-linecap="round"/>
+    <path d="M166 276h132M166 330h80" stroke="#FFE07A" stroke-width="22" stroke-linecap="round"/>
   </g>
 </svg>
