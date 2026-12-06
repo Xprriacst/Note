@@ -5,8 +5,3 @@ services:
     env_file: .env
     ports:
       - "127.0.0.1:3000:3000" # à placer derrière un reverse proxy HTTPS (Caddy, Traefik, nginx)
-    volumes:
-      - note-data:/data
-
-volumes:
-  note-data:

@@ -71,7 +71,7 @@ function buildServer(store) {
     { name: 'note', version: '1.0.0' },
     {
       instructions:
-        "Carnet de notes personnel de l'utilisateur (notes texte et listes à cocher). " +
+        "Carnet de notes personnel de l'utilisateur connecté (notes texte et listes à cocher). " +
         'Commence par list_notes pour trouver une note, puis get_note pour la lire en entier. ' +
         'Les suppressions passent par la corbeille et restent récupérables.',
     },
@@ -100,8 +100,7 @@ function buildServer(store) {
     async ({ query, label, scope = 'active', pinned, has_reminder, limit = 50 }) => {
       const needle = query?.trim().toLowerCase();
       const wanted = label?.trim().toLowerCase();
-      const notes = store
-        .listNotes()
+      const notes = (await store.listNotes())
         .filter((n) => {
           if (scope === 'trash') return n.trashed;
           if (n.trashed) return false;
@@ -127,7 +126,7 @@ function buildServer(store) {
       annotations: { readOnlyHint: true },
     },
     async ({ id }) => {
-      const note = store.getNote(id);
+      const note = await store.getNote(id);
       return note ? ok(full(note)) : notFound(id);
     },
   );
@@ -141,7 +140,7 @@ function buildServer(store) {
       inputSchema: noteFields,
     },
     async ({ items, ...fields }) => {
-      const note = store.createNote({
+      const note = await store.createNote({
         ...fields,
         type: items ? 'list' : 'text',
         items: items ? toItems(items) : [],
@@ -160,7 +159,7 @@ function buildServer(store) {
       inputSchema: { id: z.string().describe('Identifiant de la note'), ...noteFields },
     },
     async ({ id, items, ...fields }) => {
-      const note = store.updateNote(id, (n) => {
+      const note = await store.updateNote(id, (n) => {
         for (const [key, value] of Object.entries(fields)) if (value !== undefined) n[key] = value;
         if (items) {
           n.type = 'list';
@@ -185,7 +184,7 @@ function buildServer(store) {
       },
     },
     async ({ id, items }) => {
-      const note = store.updateNote(id, (n) => {
+      const note = await store.updateNote(id, (n) => {
         if (n.type !== 'list') {
           n.items = n.content
             .split('\n')
@@ -217,7 +216,7 @@ function buildServer(store) {
     },
     async ({ id, item_id, item_text, checked, text, remove }) => {
       let found = false;
-      const note = store.updateNote(id, (n) => {
+      const note = await store.updateNote(id, (n) => {
         const wanted = item_text?.trim().toLowerCase();
         const index = n.items.findIndex((it) =>
           item_id ? it.id === item_id : wanted !== undefined && it.text.trim().toLowerCase() === wanted,
@@ -250,14 +249,14 @@ function buildServer(store) {
       annotations: { destructiveHint: true },
     },
     async ({ id, permanent }) => {
-      const existing = store.getNote(id);
+      const existing = await store.getNote(id);
       if (!existing) return notFound(id);
       if (permanent) {
         if (!existing.trashed) return fail("Cette note n'est pas à la corbeille : mets-la d'abord à la corbeille.");
-        store.deleteNote(id);
+        await store.deleteNote(id);
         return ok({ deleted: id });
       }
-      const note = store.updateNote(id, (n) => {
+      const note = await store.updateNote(id, (n) => {
         n.trashed = true;
         n.pinned = false;
       });
@@ -273,7 +272,7 @@ function buildServer(store) {
       inputSchema: { id: z.string().describe('Identifiant de la note') },
     },
     async ({ id }) => {
-      const note = store.updateNote(id, (n) => {
+      const note = await store.updateNote(id, (n) => {
         n.trashed = false;
         n.archived = false;
       });
@@ -291,7 +290,7 @@ function buildServer(store) {
     },
     async () => {
       const counts = new Map();
-      for (const n of store.listNotes()) {
+      for (const n of await store.listNotes()) {
         if (n.trashed) continue;
         for (const l of n.labels) counts.set(l, (counts.get(l) ?? 0) + 1);
       }

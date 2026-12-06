@@ -18,13 +18,25 @@
   </head>
   <body>
     <!-- Connexion -->
-    <form id="login" class="login" hidden>
+    <form id="login" class="login" data-mode="login" hidden novalidate>
       <img src="/icons/icon.svg" alt="" width="64" height="64" />
-      <h1>Note</h1>
-      <label for="password">Mot de passe</label>
-      <input id="password" type="password" autocomplete="current-password" required />
+      <h1 id="login-title">Note</h1>
+      <p id="login-intro" class="login-intro"></p>
+      <div class="login-field" data-for="login signup forgot">
+        <label for="email">E-mail</label>
+        <input id="email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false" />
+      </div>
+      <div class="login-field" data-for="login signup reset">
+        <label for="password">Mot de passe</label>
+        <input id="password" type="password" autocomplete="current-password" minlength="8" />
+      </div>
       <p id="login-error" class="error" role="alert"></p>
-      <button class="btn primary" type="submit">Se connecter</button>
+      <button id="login-submit" class="btn primary" type="submit">Se connecter</button>
+      <div class="login-links">
+        <button type="button" class="link" data-goto="forgot" data-for="login">Mot de passe oublié ?</button>
+        <button type="button" class="link" data-goto="signup" data-for="login" id="signup-link" hidden>Créer un compte</button>
+        <button type="button" class="link" data-goto="login" data-for="signup forgot">J’ai déjà un compte</button>
+      </div>
     </form>
 
     <!-- Liste des notes -->
