@@ -41,6 +41,7 @@ const ICONS = {
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
   restore: '<path d="M4 12a8 8 0 1 0 2.5-5.8M4 4.5v4h4"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
   logout: '<path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14M10 8l-4 4 4 4M6 12h9"/>',
 };
 
@@ -1086,6 +1087,180 @@ $('#login').addEventListener('submit', async (e) => {
   }
 });
 
+// --- Note vocale (appui long sur +) ------------------------------------------
+
+const HOLD_MS = 380; // au-delà, l'appui devient un enregistrement
+const MAX_RECORD_MS = 120_000;
+const CANCEL_DISTANCE = 90; // glisser le doigt plus loin annule
+
+const rec = {
+  phase: 'idle', // idle | pressing | starting | recording | sending
+  holdTimer: null,
+  origin: null,
+  recorder: null,
+  stream: null,
+  chunks: [],
+  startedAt: 0,
+  clock: null,
+  cancelArmed: false,
+  released: false,
+  suppressClick: false,
+};
+
+const pickMime = () =>
+  ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find((t) => window.MediaRecorder?.isTypeSupported?.(t)) ?? '';
+
+function voicePanel(state, text) {
+  const panel = $('#voice');
+  panel.dataset.state = state;
+  panel.querySelector('.voice-text').textContent = text;
+  if (panel.hidden) show(panel);
+}
+
+function updateClock() {
+  const s = Math.floor((Date.now() - rec.startedAt) / 1000);
+  $('#voice .voice-time').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  if (Date.now() - rec.startedAt >= MAX_RECORD_MS) stopRecording(false);
+}
+
+function releaseMic() {
+  rec.stream?.getTracks().forEach((t) => t.stop());
+  rec.stream = null;
+  clearInterval(rec.clock);
+}
+
+async function startRecording() {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    rec.phase = 'idle';
+    return toast("L'enregistrement audio n'est pas disponible sur cet appareil.");
+  }
+  rec.phase = 'starting';
+  rec.suppressClick = true;
+  try {
+    rec.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch {
+    rec.phase = 'idle';
+    return toast("Accès au micro refusé. Autorisez-le dans les réglages du navigateur.");
+  }
+  // Le doigt a été levé pendant la demande d'autorisation : on n'enregistre pas.
+  if (rec.released) {
+    releaseMic();
+    rec.phase = 'idle';
+    return toast('Micro prêt : maintenez le + pour dicter.');
+  }
+  const mimeType = pickMime();
+  rec.recorder = new MediaRecorder(rec.stream, mimeType ? { mimeType } : undefined);
+  rec.chunks = [];
+  rec.recorder.ondataavailable = (e) => e.data.size && rec.chunks.push(e.data);
+  rec.recorder.start(250);
+  rec.startedAt = Date.now();
+  rec.phase = 'recording';
+  rec.cancelArmed = false;
+  $('#new-note-btn').classList.add('recording');
+  tick();
+  voicePanel('recording', 'Relâchez pour envoyer · glissez pour annuler');
+  updateClock();
+  rec.clock = setInterval(updateClock, 250);
+}
+
+function stopRecording(cancel) {
+  if (rec.phase !== 'recording') return;
+  const recorder = rec.recorder;
+  const duration = Date.now() - rec.startedAt;
+  $('#new-note-btn').classList.remove('recording');
+  clearInterval(rec.clock);
+  recorder.onstop = () => {
+    releaseMic();
+    const blob = new Blob(rec.chunks, { type: recorder.mimeType || 'audio/webm' });
+    rec.chunks = [];
+    if (cancel || duration < 700) {
+      rec.phase = 'idle';
+      hide($('#voice'));
+      if (!cancel) toast('Trop court : maintenez le + pendant que vous parlez.');
+      return;
+    }
+    sendVoice(blob);
+  };
+  recorder.stop();
+}
+
+async function sendVoice(blob) {
+  rec.phase = 'sending';
+  voicePanel('sending', 'Transcription et classement…');
+  $('#voice .voice-time').textContent = '';
+  try {
+    const res = await fetch('/api/voice', {
+      method: 'POST',
+      headers: { 'Content-Type': blob.type || 'audio/webm' },
+      body: blob,
+      credentials: 'same-origin',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) return showLogin();
+    if (!res.ok) throw new Error(data.error ?? `Erreur ${res.status}`);
+    // Les notes créées ou complétées arrivent tout de suite dans l'app.
+    for (const note of data.notes ?? []) if (!(note.id in state.dirty)) state.notes.set(note.id, note);
+    persist();
+    renderList();
+    toast(data.summary || 'Note vocale enregistrée');
+    tick();
+    sync();
+  } catch (err) {
+    toast(navigator.onLine ? `Vocal non traité : ${err.message}` : 'Hors ligne : le vocal n’a pas pu être envoyé.');
+  } finally {
+    rec.phase = 'idle';
+    hide($('#voice'));
+  }
+}
+
+function setupVoiceButton() {
+  const fab = $('#new-note-btn');
+
+  fab.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || rec.phase !== 'idle') return;
+    rec.phase = 'pressing';
+    rec.released = false;
+    rec.suppressClick = false;
+    rec.origin = { x: e.clientX, y: e.clientY };
+    try {
+      fab.setPointerCapture(e.pointerId);
+    } catch {}
+    rec.holdTimer = setTimeout(startRecording, HOLD_MS);
+  });
+
+  fab.addEventListener('pointermove', (e) => {
+    if (rec.phase !== 'recording' || !rec.origin) return;
+    const far = Math.hypot(e.clientX - rec.origin.x, e.clientY - rec.origin.y) > CANCEL_DISTANCE;
+    if (far !== rec.cancelArmed) {
+      rec.cancelArmed = far;
+      voicePanel(far ? 'cancel' : 'recording', far ? 'Relâchez pour annuler' : 'Relâchez pour envoyer · glissez pour annuler');
+      if (far) tick();
+    }
+  });
+
+  const release = () => {
+    rec.released = true;
+    clearTimeout(rec.holdTimer);
+    if (rec.phase === 'pressing') rec.phase = 'idle'; // simple tap : le clic ouvre une note
+    else if (rec.phase === 'recording') stopRecording(rec.cancelArmed);
+  };
+  fab.addEventListener('pointerup', release);
+  fab.addEventListener('pointercancel', () => {
+    rec.cancelArmed = true;
+    release();
+  });
+
+  fab.addEventListener('click', (e) => {
+    if (rec.suppressClick || rec.phase !== 'idle') {
+      e.preventDefault();
+      rec.suppressClick = false;
+      return;
+    }
+    newNote('text');
+  });
+  fab.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
 // --- Démarrage --------------------------------------------------------------
 
 function updateToolbar() {
@@ -1116,7 +1291,7 @@ $('#menu-btn').addEventListener('click', openDrawer);
 dragToDismiss($('#sheet'), 'y', closeSheet);
 dragToDismiss($('#drawer'), 'x', closeDrawer);
 $('#scrim').addEventListener('click', () => scrimAction?.());
-$('#new-note-btn').addEventListener('click', () => newNote('text'));
+setupVoiceButton();
 $('#new-list-btn').addEventListener('click', () => newNote('list'));
 
 $('#search').addEventListener('input', (e) => {

@@ -43,7 +43,7 @@
 
       <nav class="quickbar" aria-label="Créer">
         <button class="icon-btn" id="new-list-btn" aria-label="Nouvelle liste"></button>
-        <button class="fab" id="new-note-btn" aria-label="Nouvelle note"></button>
+        <button class="fab" id="new-note-btn" aria-label="Nouvelle note (maintenir pour dicter)" title="Nouvelle note — maintenir pour dicter"></button>
       </nav>
     </div>
 
@@ -56,6 +56,12 @@
 
     <!-- Feuille du bas (couleurs, libellés, rappel, réglages…) -->
     <div id="sheet" class="sheet" role="dialog" aria-modal="true" hidden></div>
+
+    <div id="voice" class="voice" role="status" aria-live="polite" hidden>
+      <span class="voice-dot" aria-hidden="true"></span>
+      <span class="voice-text"></span>
+      <span class="voice-time"></span>
+    </div>
 
     <div id="toast" class="toast" role="status" hidden></div>
 

@@ -1,6 +1,6 @@
 // Service worker : met la coquille de l'app en cache pour qu'elle s'ouvre hors ligne.
 // Réseau d'abord (les mises à jour passent tout de suite), cache en secours.
-const CACHE = 'note-shell-v4';
+const CACHE = 'note-shell-v5';
 const SHELL = ['/', '/styles.css', '/app.js', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { openStore } from './db.js';
 import { handleMcp } from './mcp.js';
+import { processVoice, voiceConfigured } from './voice.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const YEAR = 365 * 24 * 3600;
@@ -19,7 +20,7 @@ function readCookie(req, name) {
   return null;
 }
 
-export function createApp({ dbPath, password } = {}) {
+export function createApp({ dbPath, password, voice } = {}) {
   const store = openStore(dbPath ?? process.env.DB_PATH ?? join(ROOT, 'data', 'note.db'));
 
   // Mot de passe : variable d'environnement, sinon généré une fois et conservé en base.
@@ -95,7 +96,25 @@ export function createApp({ dbPath, password } = {}) {
     return { token, url: `${base}/mcp`, urlWithToken: `${base}/mcp/${token}` };
   };
 
-  app.get('/api/settings', requireSession, (req, res) => res.json({ mcp: mcpInfo(req) }));
+  app.get('/api/settings', requireSession, (req, res) => res.json({ mcp: mcpInfo(req), voice: Boolean(voice) || voiceConfigured() }));
+
+  // --- Note vocale : transcription puis classement par Claude ---------------
+  app.post(
+    '/api/voice',
+    requireSession,
+    express.raw({ type: ['audio/*', 'video/*', 'application/octet-stream'], limit: '25mb' }),
+    async (req, res) => {
+      if (!Buffer.isBuffer(req.body) || req.body.length < 500) {
+        return res.status(400).json({ error: 'Enregistrement vide ou trop court.' });
+      }
+      try {
+        res.json(await processVoice(store, req.body, req.headers['content-type'], voice));
+      } catch (err) {
+        console.error('Note vocale :', err);
+        res.status(err.status ?? 500).json({ error: err.message ?? 'Erreur pendant le traitement du vocal.' });
+      }
+    },
+  );
 
   app.post('/api/settings/rotate-token', requireSession, (req, res) => {
     store.rotateMcpToken();

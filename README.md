@@ -11,6 +11,7 @@ Un seul service Node.js, une base SQLite, aucune étape de build.
 - Recherche, affichage grille ou liste, tri
 - Hors ligne : les notes sont gardées sur l'appareil et renvoyées au retour du réseau (la version la plus récente gagne)
 - Les changements faits via MCP apparaissent dans l'app en 20 secondes au plus
+- **Notes vocales** : maintenir le bouton « + » pour dicter, relâcher pour envoyer (glisser le doigt pour annuler). Le vocal est transcrit, puis Claude le range : tâches et achats ajoutés à la liste existante la plus pertinente (ou dans une nouvelle liste « To do » / « Courses »), idées dans une nouvelle note avec le libellé « Idées ». Si le classement échoue, la transcription est gardée dans une note.
 
 ## Lancer en local
 
@@ -37,6 +38,11 @@ Le service écoute sur `127.0.0.1:3000` ; placez-le derrière un reverse proxy H
 | `PUBLIC_URL` | Adresse publique (affichage de l'URL MCP) |
 | `PORT` | Port d'écoute (3000 par défaut) |
 | `DB_PATH` | Chemin de la base SQLite (`data/note.db` par défaut) |
+| `ANTHROPIC_API_KEY` | Clé de l'API Claude (classement des notes vocales) |
+| `ANTHROPIC_MODEL` | Modèle Claude (`claude-opus-5-5` par défaut) |
+| `TRANSCRIBE_API_KEY` | Clé de transcription audio (à défaut, `OPENAI_API_KEY`) |
+| `TRANSCRIBE_URL` | Point d'accès compatible OpenAI (`https://api.openai.com/v1/audio/transcriptions` par défaut ; Groq ou Mistral possibles) |
+| `TRANSCRIBE_MODEL` | Modèle de transcription (`gpt-4o-mini-transcribe` par défaut) |
 
 ## Installer sur le téléphone
 
@@ -74,6 +80,7 @@ claude mcp add --transport http note https://votre-domaine/mcp --header "Authori
 server/index.js   API HTTP, sessions, routes MCP, fichiers statiques
 server/db.js      SQLite (node:sqlite), validation des notes
 server/mcp.js     Outils MCP
+server/voice.js   Notes vocales : transcription, classement par Claude, application
 public/           PWA (HTML, CSS, JS sans framework, service worker)
 tests/            Tests de l'API et du MCP
 ```
