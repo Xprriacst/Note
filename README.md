@@ -2,7 +2,9 @@
 
 Application de notes et de listes à cocher, installable (PWA), utilisable hors ligne, avec un serveur MCP intégré pour que Claude, n8n ou tout autre agent lise et modifie les notes.
 
-Multi-utilisateur : chaque personne a son compte (Supabase Auth) et ne voit que ses notes, stockées dans Postgres sur Supabase. Un seul service Node.js, aucune étape de build.
+Multi-utilisateur : chaque personne a son compte (Supabase Auth) et ne voit que ses notes, stockées dans Postgres sur Supabase. Hébergée sur Netlify (fichiers sur le CDN, serveur dans une fonction), ou sur n'importe quel serveur Node / Docker. Aucune étape de build.
+
+En production : https://note-clareo.netlify.app (projet Supabase `note`, organisation Note, région Paris).
 
 ## Fonctions
 
@@ -20,10 +22,10 @@ Multi-utilisateur : chaque personne a son compte (Supabase Auth) et ne voit que 
 3. **Authentication → Sign In / Providers → Email** : laisser *Confirm email* activé. Pour une app sur invitation seulement, désactiver *Allow new users to sign up* et mettre `ALLOW_SIGNUP=false`.
 4. **Authentication → Emails → SMTP Settings** : brancher un vrai SMTP (Brevo, Resend, Postmark…). Le service d'e-mail intégré de Supabase est limité à quelques messages par heure et réservé aux tests.
 5. Récupérer les valeurs pour `.env` :
-   - `DATABASE_URL` : bouton **Connect** → *Session pooler* (fonctionne en IPv4), en remplaçant `[YOUR-PASSWORD]` par le mot de passe de la base ;
+   - `DATABASE_URL` : bouton **Connect** → *Session pooler* (port 5432, serveur classique) ou *Transaction pooler* (port 6543, Netlify), en remplaçant `[YOUR-PASSWORD]` par le mot de passe de la base ;
    - `SUPABASE_URL` et `SUPABASE_ANON_KEY` : **Project Settings → API** (clé *anon* / *publishable*, jamais la clé *service_role*).
 
-Les tables sont créées automatiquement au premier démarrage (voir `supabase/schema.sql`, que vous pouvez aussi exécuter dans l'éditeur SQL). Elles ont RLS activé sans politique : l'API publique de Supabase n'y a pas accès, seul le serveur Note lit et écrit, en filtrant par utilisateur.
+Les tables sont créées automatiquement au premier démarrage si elles manquent (SQL dans `server/schema.js`, que vous pouvez aussi exécuter dans l'éditeur SQL). Elles ont RLS activé sans politique : l'API publique de Supabase n'y a pas accès, seul le serveur Note lit et écrit, en filtrant par utilisateur.
 
 ## Donner accès à d'autres personnes
 
@@ -42,7 +44,18 @@ npm test               # tests sur un Postgres en mémoire (PGlite), sans Supaba
 
 Ajouter `http://localhost:3000` aux *Redirect URLs* de Supabase pour tester les liens d'e-mail en local.
 
-## Déployer (VPS + Docker)
+## Déployer sur Netlify (production actuelle)
+
+`netlify.toml` publie `public/` sur le CDN et sert `/api/*`, `/mcp` et `/healthz` par la fonction `netlify/functions/api.mjs`.
+
+```bash
+netlify link --id <site-id>
+netlify deploy --prod --no-build --dir public --functions netlify/functions
+```
+
+Variables à définir dans Netlify (Site configuration → Environment variables) : celles du tableau ci-dessous. Sur Netlify, `DATABASE_URL` doit viser le pooler en mode **transaction** (port `6543`), adapté aux fonctions serverless. Les fonctions tournent en `eu-west-2` (Londres), au plus près de la base à Paris.
+
+## Déployer sur un VPS (Docker)
 
 ```bash
 cp .env.example .env    # renseigner les valeurs
@@ -110,8 +123,9 @@ claude mcp add --transport http note https://votre-domaine/mcp --header "Authori
 server/index.js   API HTTP, comptes et sessions, routes MCP, fichiers statiques
 server/auth.js    Supabase Auth (connexion, inscription, invitation, mot de passe)
 server/db.js      Postgres (Supabase), notes rangées par utilisateur
+server/schema.js  Schéma SQL
 server/mcp.js     Outils MCP
-supabase/         Schéma SQL
+netlify/          Fonction Netlify (adaptateur serverless)
 scripts/          Import de l'ancienne base SQLite
 public/           PWA (HTML, CSS, JS sans framework, service worker)
 tests/            Tests de l'API, de l'isolation entre comptes et du MCP

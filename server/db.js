@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { SCHEMA } from './schema.js';
 
 export const COLORS = ['default', 'coral', 'amber', 'lime', 'mint', 'sky', 'lilac', 'rose', 'sand'];
 
@@ -43,7 +43,7 @@ export function normalizeNote(input, now = Date.now()) {
   };
 }
 
-export const SCHEMA = readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8');
+export { SCHEMA };
 
 const hash = (token) => createHash('sha256').update(token).digest('hex');
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -54,7 +54,7 @@ export async function connectPostgres(url) {
   const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
   const pool = new pg.Pool({
     connectionString: url,
-    max: Number(process.env.DATABASE_POOL_SIZE ?? 5),
+    max: Number(process.env.DATABASE_POOL_SIZE ?? (process.env.NETLIFY ? 1 : 5)),
     // Supabase signe ses certificats avec sa propre autorité : chiffré, sans vérification de la chaîne.
     ssl: local || process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false },
   });
@@ -67,7 +67,9 @@ export async function connectPostgres(url) {
  * Toutes les notes sont rangées par utilisateur : on passe par forUser(userId).
  */
 export async function openStore(db) {
-  await db.exec(SCHEMA);
+  // N'applique le schéma que s'il manque : évite des verrous à chaque démarrage (fonctions serverless).
+  const ready = (await db.query("SELECT to_regclass('public.mcp_tokens') IS NOT NULL AS ok")).rows[0]?.ok;
+  if (!ready) await db.exec(SCHEMA);
   const one = async (text, params) => (await db.query(text, params)).rows[0] ?? null;
 
   function forUser(userId) {

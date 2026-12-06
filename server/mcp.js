@@ -301,10 +301,10 @@ function buildServer(store) {
   return server;
 }
 
-/** Traite une requête MCP (Streamable HTTP, sans état : un serveur par requête). */
+/** Traite une requête MCP (Streamable HTTP, sans état, réponses JSON : compatible serverless). */
 export async function handleMcp(store, req, res) {
   const server = buildServer(store);
-  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   res.on('close', () => {
     transport.close();
     server.close();

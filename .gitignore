@@ -2,3 +2,6 @@ node_modules/
 data/
 .env
 .supabase-db-password
+
+# Local Netlify folder
+.netlify

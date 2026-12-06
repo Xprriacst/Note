@@ -1,3 +1,6 @@
+// Schéma de Note sur Supabase (Postgres). Idempotent : le serveur l'applique au démarrage si les tables manquent ;
+// vous pouvez aussi copier ce SQL dans l'éditeur SQL de Supabase.
+export const SCHEMA = `
 -- Schéma de Note sur Supabase (Postgres). Idempotent : le serveur l'exécute à chaque démarrage,
 -- vous pouvez aussi le coller dans l'éditeur SQL de Supabase.
 --
@@ -34,3 +37,4 @@ create table if not exists public.mcp_tokens (
 alter table public.notes enable row level security;
 alter table public.app_sessions enable row level security;
 alter table public.mcp_tokens enable row level security;
+`;

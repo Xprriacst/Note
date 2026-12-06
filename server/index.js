@@ -5,7 +5,9 @@ import { connectPostgres, openStore } from './db.js';
 import { AuthError, supabaseAuth } from './auth.js';
 import { handleMcp } from './mcp.js';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+// import.meta.url est vide une fois empaqueté en CommonJS (fonction Netlify) : on s'en passe alors.
+const HERE = typeof import.meta.url === 'string' ? fileURLToPath(import.meta.url) : '';
+const ROOT = HERE ? join(dirname(HERE), '..') : process.cwd();
 const YEAR = 365 * 24 * 3600;
 
 function readCookie(req, name) {
@@ -34,7 +36,29 @@ export async function createApp({ db, auth, allowSignup } = {}) {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
+  // Sur Netlify, les requêtes arrivent réécrites vers /.netlify/functions/api/… : on retrouve le chemin d'origine.
+  app.use((req, res, next) => {
+    if (req.url.startsWith('/.netlify/functions/api')) req.url = req.url.slice('/.netlify/functions/api'.length) || '/';
+    // serverless-http ne remplit pas rawHeaders, que lit la couche HTTP du SDK MCP.
+    if (!req.rawHeaders?.length) {
+      req.rawHeaders = Object.entries(req.headers).flatMap(([k, v]) =>
+        Array.isArray(v) ? v.flatMap((x) => [k, String(x)]) : [k, String(v)],
+      );
+    }
+    next();
+  });
   app.use(express.json({ limit: '2mb' }));
+  // Sur Netlify (serverless-http), le corps arrive déjà lu, sous forme de Buffer : on le décode ici.
+  app.use((req, res, next) => {
+    if (!Buffer.isBuffer(req.body) && typeof req.body !== 'string') return next();
+    const text = req.body.toString('utf8');
+    try {
+      req.body = text ? JSON.parse(text) : {};
+    } catch {
+      return res.status(400).json({ error: 'Requête invalide.' });
+    }
+    next();
+  });
 
   const publicUrl = (req) => process.env.PUBLIC_URL?.replace(/\/$/, '') ?? `${req.protocol}://${req.get('host')}`;
 
@@ -231,7 +255,7 @@ export async function createApp({ db, auth, allowSignup } = {}) {
   return app;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (HERE && process.argv[1] === HERE) {
   const port = Number(process.env.PORT ?? 3000);
   createApp()
     .then((app) => app.listen(port, () => console.log(`Note en écoute sur http://localhost:${port}`)))
