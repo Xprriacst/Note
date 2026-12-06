@@ -187,6 +187,42 @@ svg {
   background: var(--surface);
 }
 
+.login-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.login-intro {
+  margin: -8px 0 4px;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.login-intro:empty {
+  display: none;
+}
+
+.login-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.link {
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.9rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 .error {
   min-height: 1.4em;
   margin: 0;
@@ -1109,4 +1145,8 @@ button.chip:active {
   button.chip:active {
     transform: none;
   }
+}
+
+.muted {
+  color: var(--muted);
 }

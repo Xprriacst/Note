@@ -118,18 +118,18 @@ export async function classify(transcript, notes) {
 const clean = (items) => [...new Set((items ?? []).map((t) => String(t).trim()).filter(Boolean))];
 
 /** Applique le plan sur le store. Retourne les notes touchées. */
-export function applyPlan(store, plan) {
+export async function applyPlan(store, plan) {
   const touched = [];
   for (const action of plan.actions ?? []) {
     const items = clean(action.items);
     if (action.action === 'add_to_list') {
-      const target = store.getNote(action.note_id);
+      const target = action.note_id ? await store.getNote(action.note_id) : null;
       if (target && !target.trashed && target.type === 'list' && items.length) {
         const existing = new Set(target.items.map((it) => it.text.trim().toLowerCase()));
         const fresh = items.filter((t) => !existing.has(t.toLowerCase()));
         if (!fresh.length) continue;
         touched.push(
-          store.updateNote(target.id, (n) => {
+          await store.updateNote(target.id, (n) => {
             n.archived = false;
             n.items.push(...fresh.map((text) => ({ text, checked: false })));
           }),
@@ -144,7 +144,7 @@ export function applyPlan(store, plan) {
     const isList = action.kind === 'list';
     if (isList ? !items.length : !action.content?.trim()) continue;
     touched.push(
-      store.createNote({
+      await store.createNote({
         type: isList ? 'list' : 'text',
         title: action.title ?? '',
         content: isList ? '' : action.content.trim(),
@@ -162,13 +162,13 @@ export async function processVoice(store, buffer, mimeType, deps = {}) {
   if (!transcript) return { transcript: '', summary: "Je n'ai rien entendu.", notes: [] };
   let plan;
   try {
-    plan = await (deps.classify ?? classify)(transcript, store.listNotes());
+    plan = await (deps.classify ?? classify)(transcript, await store.listNotes());
   } catch (err) {
     // Le classement a échoué : on garde au moins la transcription dans une note.
     console.error('Classement du vocal impossible :', err);
-    const note = store.createNote({ type: 'text', title: 'Note vocale', content: transcript, labels: [] });
+    const note = await store.createNote({ type: 'text', title: 'Note vocale', content: transcript, labels: [] });
     return { transcript, summary: 'Classement impossible : vocal gardé dans une note.', notes: [note] };
   }
-  const notes = applyPlan(store, plan);
+  const notes = await applyPlan(store, plan);
   return { transcript, summary: notes.length ? plan.summary : 'Rien à ajouter.', notes };
 }

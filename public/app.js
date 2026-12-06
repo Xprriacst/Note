@@ -208,6 +208,24 @@ function removeNote(id) {
   scheduleSync();
 }
 
+/**
+ * Les notes gardées sur l'appareil appartiennent à un compte : si un autre compte se connecte,
+ * on repart de zéro. Sans compte mémorisé (ancienne version), les notes locales sont gardées
+ * et envoyées au compte qui se connecte.
+ */
+function adoptUser(user) {
+  if (!user?.id) return;
+  const previous = localStorage.getItem('note.user');
+  if (previous && previous !== user.id) {
+    state.notes.clear();
+    state.dirty = {};
+    state.openId = null;
+    persist();
+  }
+  localStorage.setItem('note.user', user.id);
+  localStorage.setItem('note.email', user.email ?? '');
+}
+
 const isEmpty = (note) =>
   !note.title.trim() && !note.content.trim() && !note.items.some((it) => it.text.trim());
 
@@ -264,7 +282,8 @@ async function sync() {
     }
 
     // 2. Réception de l'état du serveur (dont les changements faits via MCP)
-    const { notes } = await api('/api/notes');
+    const { notes, user } = await api('/api/notes');
+    adoptUser(user);
     const serverIds = new Set(notes.map((n) => n.id));
     for (const note of notes) {
       if (note.id in state.dirty) continue;
@@ -1026,17 +1045,19 @@ async function openSettings() {
     'Se déconnecter',
   );
 
-  let mcp;
+  let mcp, user;
   try {
-    ({ mcp } = await api('/api/settings'));
+    ({ mcp, user } = await api('/api/settings'));
   } catch {
     return openSheet('Réglages', h('p', {}, 'Connexion au serveur impossible pour le moment.'), h('div', { class: 'actions' }, logout));
   }
 
+  const account = h('p', { class: 'muted' }, `Compte : ${user?.email || localStorage.getItem('note.email') || '—'}`);
   const command = `claude mcp add --transport http note ${mcp.url} --header "Authorization: Bearer ${mcp.token}"`;
   openSheet(
-    'Connexion MCP',
-    h('p', {}, 'Claude (connecteur personnalisé), n8n ou tout client MCP : collez cette adresse. Elle contient votre jeton, gardez-la secrète.'),
+    'Réglages',
+    account,
+    h('p', {}, 'Connexion MCP — Claude (connecteur personnalisé), n8n ou tout client MCP : collez cette adresse. Elle donne accès à vos notes seulement ; gardez-la secrète.'),
     h('code', { class: 'block' }, mcp.urlWithToken),
     h('div', { class: 'actions' }, copyBtn(mcp.urlWithToken)),
     h('p', {}, 'Claude Code :'),
@@ -1064,26 +1085,92 @@ async function openSettings() {
 
 // --- Connexion --------------------------------------------------------------
 
-function showLogin() {
+const LOGIN_MODES = {
+  login: { title: 'Note', submit: 'Se connecter', autocomplete: 'current-password' },
+  signup: { title: 'Créer un compte', submit: 'Créer mon compte', autocomplete: 'new-password', intro: 'Mot de passe : 8 caractères minimum.' },
+  forgot: { title: 'Mot de passe oublié', submit: 'Envoyer le lien', intro: 'Nous vous envoyons par e-mail un lien pour en choisir un nouveau.' },
+  reset: { title: 'Choisir un mot de passe', submit: 'Enregistrer', autocomplete: 'new-password', intro: '8 caractères minimum.' },
+};
+let linkToken = null; // jeton reçu par un lien e-mail (invitation, mot de passe oublié)
+
+function setLoginMode(mode, { intro, error = '' } = {}) {
+  const form = $('#login');
+  const conf = LOGIN_MODES[mode];
+  form.dataset.mode = mode;
+  $('#login-title').textContent = conf.title;
+  $('#login-intro').textContent = intro ?? conf.intro ?? '';
+  $('#login-submit').textContent = conf.submit;
+  $('#login-error').textContent = error;
+  $('#password').autocomplete = conf.autocomplete ?? 'off';
+  for (const el of form.querySelectorAll('[data-for]')) {
+    const visible = el.dataset.for.split(' ').includes(mode);
+    el.hidden = !visible || (el.id === 'signup-link' && !signupOpen);
+  }
+}
+
+let signupOpen = false;
+api('/api/config')
+  .then((config) => {
+    signupOpen = Boolean(config.signup);
+    if (!$('#login').hidden) setLoginMode($('#login').dataset.mode, { intro: $('#login-intro').textContent, error: $('#login-error').textContent });
+  })
+  .catch(() => {});
+
+function showLogin(mode = 'login', options) {
   $('#app').hidden = true;
   $('#editor').hidden = true;
   $('#login').hidden = false;
+  setLoginMode(mode, options);
+}
+
+function loggedIn(user) {
+  adoptUser(user);
+  linkToken = null;
+  $('#password').value = '';
+  $('#login').hidden = true;
+  start();
+}
+
+for (const btn of $('#login').querySelectorAll('[data-goto]')) {
+  btn.addEventListener('click', () => setLoginMode(btn.dataset.goto));
 }
 
 $('#login').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const form = $('#login');
+  const mode = form.dataset.mode;
+  const email = $('#email').value.trim();
+  const password = $('#password').value;
   $('#login-error').textContent = '';
+  const submit = $('#login-submit');
+  submit.disabled = true;
   try {
-    await api('/api/login', { method: 'POST', body: { password: $('#password').value } });
-    $('#password').value = '';
-    $('#login').hidden = true;
-    start();
+    if (mode !== 'reset' && !email) throw Object.assign(new Error('Indiquez votre e-mail.'), { status: 400 });
+    if (mode !== 'forgot' && !password) throw Object.assign(new Error('Indiquez un mot de passe.'), { status: 400 });
+    if ((mode === 'signup' || mode === 'reset') && password.length < 8) {
+      throw Object.assign(new Error('Mot de passe trop court : 8 caractères minimum.'), { status: 400 });
+    }
+
+    if (mode === 'login') {
+      loggedIn((await api('/api/login', { method: 'POST', body: { email, password } })).user);
+    } else if (mode === 'signup') {
+      const res = await api('/api/signup', { method: 'POST', body: { email, password } });
+      if (res.user) return loggedIn(res.user);
+      $('#password').value = '';
+      setLoginMode('login', { intro: `Vérifiez votre boîte mail : un lien de confirmation a été envoyé à ${email}.` });
+    } else if (mode === 'forgot') {
+      await api('/api/recover', { method: 'POST', body: { email } });
+      setLoginMode('login', { intro: `Si un compte existe pour ${email}, un lien vient de lui être envoyé.` });
+    } else if (mode === 'reset') {
+      loggedIn((await api('/api/password', { method: 'POST', body: { access_token: linkToken, password } })).user);
+    }
   } catch (err) {
     $('#login-error').textContent = err.status ? err.message : 'Serveur injoignable.';
-    const form = $('#login');
     form.classList.remove('shake');
     void form.offsetWidth; // relance l'animation
     form.classList.add('shake');
+  } finally {
+    submit.disabled = false;
   }
 });
 
@@ -1261,6 +1348,35 @@ function setupVoiceButton() {
   fab.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
+/**
+ * Liens reçus par e-mail (Supabase) : ils reviennent sur l'app avec un jeton dans l'ancre (#access_token=…).
+ * Renvoie true si le lien est pris en charge (l'écran suivant est alors affiché ici).
+ */
+function handleAuthLink() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  if (!params.has('access_token') && !params.has('error')) return false;
+  history.replaceState(null, '', location.pathname + location.search);
+
+  if (params.has('error')) {
+    const expired = params.get('error_code') === 'otp_expired';
+    showLogin('login', { error: expired ? 'Ce lien a expiré ou a déjà servi. Recommencez.' : 'Lien invalide. Recommencez.' });
+    return true;
+  }
+  const token = params.get('access_token');
+  const type = params.get('type');
+  if (type === 'recovery' || type === 'invite') {
+    linkToken = token;
+    showLogin('reset', type === 'invite' ? { intro: 'Bienvenue ! Choisissez votre mot de passe (8 caractères minimum).' } : undefined);
+    return true;
+  }
+  // Confirmation d'inscription, connexion par lien, changement d'e-mail
+  showLogin('login', { intro: 'Connexion…' });
+  api('/api/session', { method: 'POST', body: { access_token: token } })
+    .then(({ user }) => loggedIn(user))
+    .catch((err) => setLoginMode('login', { error: err.status ? err.message : 'Serveur injoignable.' }));
+  return true;
+}
+
 // --- Démarrage --------------------------------------------------------------
 
 function updateToolbar() {
@@ -1352,4 +1468,5 @@ if (window.visualViewport) {
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
-start();
+window.addEventListener('hashchange', handleAuthLink);
+if (!handleAuthLink()) start();
