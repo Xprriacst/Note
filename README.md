@@ -40,7 +40,7 @@ Le service écoute sur `127.0.0.1:3000` ; placez-le derrière un reverse proxy H
 | `DB_PATH` | Chemin de la base SQLite (`data/note.db` par défaut) |
 | `ANTHROPIC_API_KEY` | Clé de l'API Claude (classement des notes vocales) |
 | `ANTHROPIC_MODEL` | Modèle Claude (`claude-opus-5-5` par défaut) |
-| `TRANSCRIBE_API_KEY` | Clé de transcription audio (à défaut, `OPENAI_API_KEY`) |
+| `TRANSCRIBE_API_KEY` | Clé de transcription audio : Groq (gratuit, voir `.env.example`) ou OpenAI (à défaut, `OPENAI_API_KEY`) |
 | `TRANSCRIBE_URL` | Point d'accès compatible OpenAI (`https://api.openai.com/v1/audio/transcriptions` par défaut ; Groq ou Mistral possibles) |
 | `TRANSCRIBE_MODEL` | Modèle de transcription (`gpt-4o-mini-transcribe` par défaut) |
 
